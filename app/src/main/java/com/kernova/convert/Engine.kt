@@ -428,14 +428,15 @@ class Engine(val root: File) {
     fun convert(
         d: Draft,
         keep: List<Output> = emptyList(),
+        excluded: Set<Int> = emptySet(),
         stop: () -> Unit = {},
         report: (Progress) -> Unit = {},
     ): ResultSet {
         require(d.items.isNotEmpty()) { "请先选择文件" }
         if (d.tool in setOf(Tool.MEDIA, Tool.EDIT, Tool.ARCHIVE, Tool.DOCUMENT))
-            return extended(d, keep, stop, report)
+            return extended(d, keep, excluded, stop, report)
         val used = keep.map { it.name.lowercase() }.toMutableSet()
-        val finished = keep.map { it.index }.toSet()
+        val finished = keep.map { it.index }.toSet() + excluded
         val jobs =
             (if (d.tool == Tool.PDF) listOf(0) else d.positions()).filterNot { it in finished }
         val results = keep.toMutableList()
@@ -507,12 +508,13 @@ class Engine(val root: File) {
         } finally {
             pdf?.close()
         }
-        return ResultSet(results.sortedBy { it.index }, errors)
+        return ResultSet(results.sortedBy { it.index }, errors, excluded)
     }
 
     private fun extended(
         d: Draft,
         keep: List<Output>,
+        excluded: Set<Int>,
         stop: () -> Unit,
         report: (Progress) -> Unit,
     ): ResultSet {
@@ -522,7 +524,7 @@ class Engine(val root: File) {
         val errors = mutableListOf<Issue>()
         val names = keep.map { it.name.lowercase() }.toMutableSet()
         fun export(index: Int, name: String, mime: String, action: (File) -> Unit) {
-            if (keep.any { it.index == index }) return
+            if (index in excluded || keep.any { it.index == index }) return
             stop()
             var n = name
             var i = 1
@@ -679,7 +681,7 @@ class Engine(val root: File) {
             completed.filter { it !in keep }.forEach { result(it).delete() }
             throw t
         }
-        return ResultSet(completed.sortedBy { it.index }, errors)
+        return ResultSet(completed.sortedBy { it.index }, errors, excluded)
     }
 }
 

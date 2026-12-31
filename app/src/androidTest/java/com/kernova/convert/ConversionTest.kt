@@ -76,6 +76,13 @@ class ConversionTest {
         val fixed = engine.convert(draft.copy(items = listOf(good, good, good)), result.outputs)
         assertEquals(3, fixed.outputs.size)
         assertTrue(fixed.errors.isEmpty())
+        val trimmed = result.without(result.outputs.first().storageKey)
+        val retried = engine.convert(
+            draft.copy(items = listOf(good, good, good)), trimmed.outputs, trimmed.excluded
+        )
+        assertEquals(listOf(1, 2), retried.outputs.map { it.index })
+        assertEquals(setOf(0), retried.excluded)
+        assertTrue(retried.errors.isEmpty())
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             val webp =
                 engine.convert(

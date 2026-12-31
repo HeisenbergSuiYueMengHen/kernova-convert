@@ -205,7 +205,7 @@ fun ColumnScope.MediaStage(
                         KIcon(Glyph.Audio, tint = studioBlue, modifier = Modifier.fillMaxSize(.43f))
                     }
                     Text(timeCode(pos), fontSize = 32.sp, color = Color.White)
-                    StudioHint(item.info)
+
                 }
         }
         if (failed) StudioHint("系统播放器无法试听此编码，仍可尝试导出")
@@ -221,13 +221,13 @@ fun ColumnScope.MediaStage(
             ) {
                 playing = !playing
             }
-            Text(timeCode(pos), style = type.titleSmall, color = studioBlue)
-            Text("/  " + timeCode(duration), style = type.bodySmall, color = secondaryInk)
+            if (video) Text(timeCode(pos), style = type.titleSmall, color = studioBlue)
+            Text("/  " + timeCode(duration), style = type.titleSmall, color = secondaryInk)
             Spacer(Modifier.weight(1f))
             Text(
                 if (playing) "原片预览"
                 else if (video) "${item.w} × ${item.h}" else item.container.uppercase(),
-                style = type.bodySmall,
+                style = type.titleSmall,
                 color = secondaryInk,
             )
         }
@@ -310,16 +310,7 @@ fun MediaFormats(d: Draft, settings: (Options) -> Unit) {
         KChoiceStrip(groups, groups.indexOf(group)) { change(formats(groups[it]).first()) }
     val list = formats(group)
     KChoiceStrip(list.map { it.label }, list.indexOf(p)) { change(list[it]) }
-    StudioHint(
-        when {
-            p.animated -> "无声循环 · 默认最长边 720 px / 12 fps"
-            p.audio -> if (p.lossless) "无损编码" else "${o.bitrate} kbps"
-            else ->
-                "${p.codec.removePrefix("lib").uppercase()}  ·  " +
-                    if (o.mute || !d.items.any { it.audio }) "无声"
-                    else p.sound.removePrefix("lib").uppercase()
-        }
-    )
+
 }
 
 @Composable
@@ -336,10 +327,10 @@ fun MediaControls(
         "截取" -> {
             var dialog by remember { mutableStateOf(false) }
             if (item.duration > 0) {
-                StudioHint("拖动两端截取 · 已选 ${timeCode(item.untilMs-item.start)}")
+
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = { dialog = true }) {
-                        Text("${timeCode(item.start)}  –  ${timeCode(item.untilMs)}   ›")
+                        Text("${timeCode(item.start)}  –  ${timeCode(item.untilMs)}")
                     }
                     TextButton(onClick = { revise(item.copy(start = 0, end = 0)) }) { Text("重置") }
                 }
@@ -426,7 +417,7 @@ fun MediaControls(
             }
         }
         else ->
-            if (p.audio) StudioHint("仅提取音频，画面设置不生效")
+            if (p.audio) StudioHint("仅音频")
             else {
                 val edges = listOf("", "480", "720", "1080", "1280", "1920", "2560", "3840")
                 val fps = listOf(0, 10, 12, 15, 24, 25, 30, 50, 60)

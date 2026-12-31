@@ -57,11 +57,7 @@ fun ColumnScope.TextStage(engine: Engine, d: Draft) {
             )
         }
     }
-    if (doc)
-        StudioHint(
-            if (item.container in DocumentEngine.office) "仅提取正文重新排版，不保留插图与原版式"
-            else "源文本预览 · 最多显示 5,000 个字符"
-        )
+
 }
 
 @Composable
@@ -72,19 +68,19 @@ fun DocumentControls(d: Draft, sourceMode: Boolean, settings: (Options) -> Unit)
         StudioHint(
             if (o.target == "ZIP") "将 ${d.items.size} 个文件打包到同一个 ZIP" else "逐个解压到同一目录 · 重名自动编号"
         )
-        StudioHint("点右上角导出，完成后选择保存位置")
+
     } else {
         if (sourceMode && item.container !in DocumentEngine.office) {
-            StudioHint("输入编码 · 文字乱码时可手动选择")
+            StudioHint("输入编码")
             val enc = listOf("自动", "UTF-8", "GB18030", "UTF-16", "UTF-16LE", "Big5", "ISO-8859-1")
             KChoiceStrip(enc, enc.indexOf(o.encoding)) { settings(o.copy(encoding = enc[it])) }
         } else {
-            StudioHint("输出格式")
+
             val targets = DocumentEngine.targets(item)
             KChoiceStrip(targets, targets.indexOf(o.target)) {
                 settings(o.copy(target = targets[it]))
             }
-            if (item.container == "json") StudioHint("转表格时请使用对象数组")
+
         }
     }
 }
@@ -98,9 +94,9 @@ fun PdfOutputs(o: Options, settings: (Options) -> Unit) {
             KChoiceStrip(listOf("合成一份", "按页拆分"), if (o.pdfSplit) 1 else 0) {
                 settings(o.copy(pdfSplit = it == 1))
             }
-            StudioHint("裁剪只改变可见范围，不能用于遮盖敏感信息")
+
         }
-        "TXT" -> StudioHint("读取所选整页的文字层，包含裁剪区域外的文字。扫描件需要 OCR。")
+        "TXT" -> Unit
         else -> {
             val dpi = listOf(72, 96, 150, 200, 300, 450, 600)
             KChoiceStrip(dpi.map { "$it dpi" }, dpi.indexOf(o.dpi)) {
@@ -173,13 +169,13 @@ fun OutputSettings(d: Draft, dismiss: () -> Unit, apply: (Options) -> Unit, adva
             when (d.tool) {
                 Tool.EDIT -> {
                     PdfOutputs(o) { o = it }
-                    Note("不支持重排签名文档。交互表单可能失效，请保留原件。")
+
                 }
                 Tool.MEDIA -> MediaFormats(d.copy(options = o)) { o = it }
                 Tool.DOCUMENT,
                 Tool.ARCHIVE -> DocumentControls(d.copy(options = o), false) { o = it }
                 else -> {
-                    Note(o.summary(d.tool))
+
                     TextButton(
                         onClick = {
                             apply(o)

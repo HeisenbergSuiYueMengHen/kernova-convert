@@ -50,18 +50,16 @@ fun CropInspector(s: Source, revise: (Source) -> Unit, rotate: () -> Unit) {
     val ratios = listOf(0f, 1f, 3f / 4, 4f / 3, 9f / 16, 16f / 9, 2f / 3, 3f / 2)
     val current =
         if (!s.crop.active) 0 else ratios.indexOfFirst { abs(s.w.toFloat() / s.h - it) < .005f }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "${s.w} × ${s.h} ${if(s.page>=0)"pt" else "px"}",
-            style = type.titleSmall,
-            color = Color.White,
-            modifier = Modifier.weight(1f),
-        )
-        if (s.kind != Kind.VIDEO) KButtonIcon(Glyph.Rotate, "旋转", action = rotate)
-        TextButton(onClick = { revise(s.copy(crop = Crop())) }) { Text("重置") }
+    var sizing by remember(s.id) { mutableStateOf(false) }
+    if(sizing) CropBounds(s, { sizing=false }) { revise(s.copy(crop=it)); sizing=false }
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+        TextButton(onClick={sizing=true},modifier=Modifier.weight(1f)) {
+            KIcon(Glyph.Resize,"精确裁剪",tint=studioBlue)
+            Spacer(Modifier.width(8.dp))
+            Text("${s.w} × ${s.h} ${if(s.page>=0)"pt" else "px"}",style=type.titleSmall,color=Color.White)
+        }
+        if (s.kind != Kind.VIDEO) KButtonIcon(Glyph.Rotate,"旋转",action=rotate)
+        KButtonIcon(Glyph.Undo,"重置裁剪",s.crop.active) { revise(s.copy(crop=Crop())) }
     }
     KChoiceStrip(listOf("原始", "1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2"), current) {
         revise(s.copy(crop = fitRatio(ratios[it], s.fullW.toFloat() / s.fullH)))
@@ -252,7 +250,7 @@ fun ColumnScope.Artwork(
         } else if (image == null) CircularProgressIndicator(Modifier.size(27.dp))
         else Text("无法预览 · ${image?.exceptionOrNull()?.readable()}", color = Color.White)
     }
-    if (!full && cropping) StudioHint("拖动边框裁剪，拖动框内移动选区")
+
     if (!cropping && d.tool == Tool.PDF && paper == null) StudioHint("超长图片请改用固定纸张")
 }
 
@@ -304,7 +302,7 @@ fun PageStrip(
     ) {
         if (grid != null)
             Column(
-                Modifier.widthIn(min = 54.dp)
+                Modifier.widthIn(min = 54.dp).heightIn(min=48.dp)
                     .clip(tokens.control)
                     .clickable(onClick = grid)
                     .padding(vertical = 5.dp),
@@ -314,8 +312,8 @@ fun PageStrip(
                 Text(
                     "${index+1}/${d.items.size}",
                     color = Color.White,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
                 )
             }
         LazyRow(
@@ -329,7 +327,7 @@ fun PageStrip(
                 val active = j == index
                 val width by
                     animateDpAsState(
-                        if (active) 49.dp else 42.dp,
+                        if (active) 54.dp else 48.dp,
                         spring(.65f, 460f),
                         label = "page",
                     )
@@ -364,17 +362,6 @@ fun PageStrip(
                         ) {
                             KIcon(Glyph.Done, "已选", Modifier.size(13.dp), Color.White)
                         }
-                    Text(
-                        "${j+1}",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        modifier =
-                            Modifier.align(Alignment.BottomStart)
-                                .padding(3.dp)
-                                .background(Color.Black.copy(.7f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
                 }
             }
         }
@@ -433,7 +420,7 @@ fun Organize(vm: Workspace, d: Draft, select: (Int) -> Unit, append: () -> Unit)
                 Text(if (chosen.isEmpty()) "全选" else "取消选择")
             }
         }
-        StudioHint("长按拖动排序 · 点选右上角批量操作")
+
         LazyVerticalGrid(
             GridCells.Adaptive(100.dp),
             Modifier.weight(1f),
@@ -461,7 +448,8 @@ fun Organize(vm: Workspace, d: Draft, select: (Int) -> Unit, append: () -> Unit)
                         Box(Modifier.fillMaxWidth().height(119.dp)) {
                             Thumb(vm.engine, s, Modifier.fillMaxSize().padding(9.dp), 280)
                             Box(
-                                Modifier.align(Alignment.TopEnd).size(45.dp).clickable { toggle() },
+                                Modifier.align(Alignment.TopEnd).size(48.dp).clickable { toggle() }
+                                    .semantics { contentDescription="选择第 ${i+1} 项"; selected=checked },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
@@ -484,7 +472,7 @@ fun Organize(vm: Workspace, d: Draft, select: (Int) -> Unit, append: () -> Unit)
                                 modifier = Modifier.weight(1f).padding(start = 8.dp),
                                 color = Color.White,
                             )
-                            KButtonIcon(Glyph.More, "更多操作") { menu = s }
+                            KButtonIcon(Glyph.More, "第 ${i+1} 项的更多操作") { menu = s }
                             DropdownMenu(menu == s, { menu = null }) {
                                 DropdownMenuItem(
                                     { Text("前移") },
@@ -577,4 +565,31 @@ fun Organize(vm: Workspace, d: Draft, select: (Int) -> Unit, append: () -> Unit)
             },
         )
     }
+}
+
+@Composable
+private fun CropBounds(s: Source, close: () -> Unit, apply: (Crop) -> Unit) {
+    val w=s.fullW
+    val h=s.fullH
+    val input=remember(s) {
+        mutableStateListOf((s.crop.l*w).roundToInt().toString(),(s.crop.t*h).roundToInt().toString(),
+            (s.crop.r*w).roundToInt().toString(),(s.crop.b*h).roundToInt().toString())
+    }
+    val (l,t,r,b)=input.map { it.toIntOrNull() ?: -1 }
+    val valid=l>=0 && t>=0 && r in (l+1)..w && b in (t+1)..h
+    AlertDialog(onDismissRequest=close,title={ Text("精确裁剪") },text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text("$w × $h ${if(s.page>=0) "pt" else "px"}",style=type.titleMedium)
+            for (row in 0..1) Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                for (i in row*2..row*2+1) OutlinedTextField(input[i],{ text ->
+                    if(text.length<=7 && text.all(Char::isDigit)) input[i]=text
+                },modifier=Modifier.weight(1f),singleLine=true,label={Text(listOf("左","上","右","下")[i])},
+                   keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                       keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+            }
+            if (!valid) Text("请在画面范围内设置四边",color=colors.error)
+        }
+    },confirmButton={TextButton(enabled=valid,onClick={
+        apply(Crop(l.toFloat()/w,t.toFloat()/h,r.toFloat()/w,b.toFloat()/h))
+    }){Text("应用")}},dismissButton={TextButton(onClick=close){Text("取消")}})
 }

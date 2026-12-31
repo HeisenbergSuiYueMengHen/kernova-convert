@@ -144,18 +144,78 @@ class Workspace(app: Application) : AndroidViewModel(app) {
             .apply()
     }
 
+    // Only transactions from the current workspace can be undone. LIFO preserves exact order.
+    class Removal(val label: String, val focus: String?, val previousResult: ResultSet? = null,
+        val previousHistory: List<Receipt>? = null, val file: Output? = null)
+    private val changes = mutableStateListOf<Removal>()
+    val pendingRemoval get() = changes.lastOrNull()
+    var restoredKey by mutableStateOf<String?>(null)
+    var restoredGroup by mutableStateOf<String?>(null)
+
+    fun removeOutput(key: String) {
+        val before = result ?: return
+        if (progress != null) return
+        val file = before.outputs.singleOrNull { it.storageKey == key } ?: return
+        changes.add(Removal(file.displayName, key, previousResult=before, file=file))
+        result = before.without(key)
+        persist()
+    }
+
+    fun forget(group: String, key: String? = null) {
+        if (progress != null) return
+        val receipt = history.firstOrNull { it.id == group } ?: return
+        val file = if (key == null) null else receipt.outputs.singleOrNull { it.storageKey == key } ?: return
+        changes.add(Removal(file?.displayName ?: "${receipt.outputs.size} 条记录", group + "/" +
+            (key ?: receipt.outputs.first().storageKey), previousHistory=history))
+        history = history.without(group, key)
+        persistHistory()
+    }
+
     fun clearHistory() {
+        if (history.isEmpty() || progress != null) return
+        changes.add(Removal("全部记录", null, previousHistory=history))
         history = emptyList()
         persistHistory()
-        viewModelScope.launch(Dispatchers.IO) {
-            resolver.persistedUriPermissions.forEach {
-                runCatching {
-                    resolver.releasePersistableUriPermission(
-                        it.uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
+    }
+
+    fun restore(entry: Removal) {
+        if (progress != null || pendingRemoval !== entry) return
+        entry.previousResult?.let { before ->
+            val file = entry.file ?: return
+            if (!engine.result(file).isFile) {
+                error = "临时文件已失效，请重新转换"
+                return
             }
+            result = before
+            persist()
+        }
+        entry.previousHistory?.let {
+            history = it
+            persistHistory()
+            restoredGroup = entry.focus?.substringBefore('/')
+        }
+        changes.removeAt(changes.lastIndex)
+        restoredKey = entry.focus
+    }
+
+    fun commitRemovals() {
+        if (changes.isEmpty()) return
+        val files = changes.mapNotNull { it.file }.filter { old ->
+            result?.outputs?.none { it.storageKey == old.storageKey } != false
+        }
+        val before = changes.firstNotNullOfOrNull { it.previousHistory }.orEmpty()
+        changes.clear()
+        viewModelScope.launch(Dispatchers.IO) { files.forEach { engine.result(it).delete() } }
+        releaseUnusedGrants(before)
+    }
+
+    private fun releaseUnusedGrants(before: List<Receipt>) {
+        // Older receipts may also share a folder without having stored its exact grant.
+        if (history.any { it.grant.isEmpty() }) return
+        val grants = before.map { it.grant }.filter { it.isNotEmpty() }.toSet() -
+            history.map { it.grant }.toSet()
+        grants.forEach {
+            runCatching { resolver.releasePersistableUriPermission(Uri.parse(it), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
     }
 
@@ -229,6 +289,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
 
     fun reset() {
         if (progress != null) return
+        commitRemovals()
         val old = engine.inputs.listFiles().orEmpty()
         val output = engine.outputs.listFiles().orEmpty()
         clearEdits()
@@ -247,6 +308,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
 
     fun edit() {
         if (progress != null) return
+        commitRemovals()
         result?.outputs?.forEach { engine.result(it).delete() }
         result = null
         editing = true
@@ -266,6 +328,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
 
     private fun work(label: String, block: suspend () -> Unit) {
         if (progress != null) return
+        commitRemovals()
         cancelled.set(false)
         progress = Progress(label, 0, 0)
         error = null
@@ -443,8 +506,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
                 pickKind = wanted == null && tool == Tool.PDF
                 persist(false)
                 obsolete.forEach { it.delete() }
-                if (data.any { it.wide }) message = "已读取广色域或高位深图片，导出使用 8 位 sRGB"
-                else if (
+                if (
                     tool in listOf(Tool.IMAGE, Tool.PDF) &&
                         data.map { it.name }.distinct().size < data.size
                 )
@@ -460,6 +522,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
         val d = draft ?: return
         if (progress != null) return
         val keep = if (retry) result?.outputs.orEmpty() else emptyList()
+        val excluded = if (retry) result?.excluded.orEmpty() else emptySet()
         editing = false
         tab = 1
         dismissUndo()
@@ -470,6 +533,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
                     engine.convert(
                         d,
                         keep,
+                        excluded,
                         {
                             job.ensureActive()
                             checkStop()
@@ -550,11 +614,13 @@ class Workspace(app: Application) : AndroidViewModel(app) {
             val map = stored.associateBy { it.index }
             result = initial.copy(outputs = initial.outputs.map { map[it.index] ?: it })
             if (stored.isNotEmpty() && record) {
+                val before = history
                 history =
-                    (listOf(Receipt(System.currentTimeMillis(), draft!!.tool.label, stored)) +
+                    (listOf(Receipt(System.currentTimeMillis(), draft!!.tool.label, stored, grant = uri.toString())) +
                             history)
                         .take(40)
                 persistHistory()
+                releaseUnusedGrants(before)
             }
             if (saveError != null) error = "已保存 ${stored.size} 项，其他项可重试。$saveError"
             else message = "已保存 ${stored.size} 个文件"

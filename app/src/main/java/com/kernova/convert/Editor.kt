@@ -126,10 +126,13 @@ fun Studio(
     fun rotate() {
         vm.rotate(setOf(item.id))
     }
-    var confirmStill by remember { mutableStateOf(false) }
+    var consequences by remember { mutableStateOf<List<String>>(emptyList()) }
     val requestExport = {
         if (valid == null) vm.error = "请检查页码范围"
-        else if (d.items.any { it.animated } && photos) confirmStill = true else vm.runConversion()
+        else {
+            consequences = d.exportNotices()
+            if(consequences.isEmpty()) vm.runConversion()
+        }
     }
     LaunchedEffect(Unit) {
         if (vm.request == Request.COMPRESS || vm.request == Request.RESIZE) vm.showOptions = true
@@ -172,9 +175,9 @@ fun Studio(
                         ) {
                             if (grid) grid = false else back()
                         }
-                        if (!compact || grid)
+                        if (!compact)
                             Text(
-                                title,
+                                if (grid) title else item.name,
                                 Modifier.weight(1f),
                                 color = Color.White,
                                 style = type.titleMedium,
@@ -198,16 +201,19 @@ fun Studio(
                                     containerColor = Color(0xff2867dc),
                                     contentColor = Color.White,
                                 ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                            modifier = Modifier.padding(end = 8.dp).heightIn(min = 42.dp),
+                            contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp),
                         ) {
                             Text(
-                                if (grid) "完成" else "导出",
+                                if (grid) "完成" else if (!compact && summary.isNotBlank() && summary.length<=5) "导出 $summary" else "导出",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                     }
+                if (compact && !preview && !grid)
+                    Text(item.name, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        color = Color.White, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (grid)
                     Organize(
                         vm,
@@ -221,29 +227,6 @@ fun Studio(
                 else {
                     val canvas: @Composable (Modifier) -> Unit = { mod ->
                         Column(mod) {
-                            if (!wide && !preview && (item.wide || d.items.any { it.wide }))
-                                StudioHint("广色域或高位深输入  ·  导出为 8 位 sRGB")
-                            if (!preview && (!wide || availableH > 430.dp))
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        if (pdf) "${item.name}  ·  第 ${item.page+1} 页"
-                                        else item.name,
-                                        Modifier.weight(1f),
-                                        color = secondaryInk,
-                                        style = type.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "  →  $summary",
-                                        style = type.bodySmall,
-                                        color = studioBlue,
-                                    )
-                                }
                             when (d.tool) {
                                 Tool.MEDIA ->
                                     MediaStage(vm.engine, item, mode == Mode.CROP, ::revise, vm)
@@ -298,40 +281,36 @@ fun Studio(
                                 val m = Mode.valueOf(modeName)
                                 Column(
                                     Modifier.fillMaxWidth()
-                                        .heightIn(
-                                            max =
-                                                if (wide) maxOf(80.dp, availableH - 230.dp)
-                                                else maxOf(78.dp, minOf(175.dp, availableH * .24f))
-                                        )
+                                        .height(if (wide) maxOf(115.dp, availableH - 230.dp)
+                                            else minOf(if (compact) 138.dp else 116.dp, availableH*.23f))
                                         .verticalScroll(rememberScrollState())
                                         .padding(vertical = 5.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                                 ) {
                                     when (m) {
                                         Mode.SHEETS -> {
                                             Row(
                                                 Modifier.fillMaxWidth()
                                                     .horizontalScroll(rememberScrollState())
-                                                    .padding(horizontal = 10.dp),
+                                                    .padding(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceEvenly,
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Action(Glyph.Tools, "整理") { grid = true }
-                                                Action(Glyph.Rotate, "旋转", ::rotate)
+                                                Action(Glyph.Back, "前移一页", enabled = i > 0) { vm.reorder(item.id, i - 1) }
+                                                Action(Glyph.Rotate, "旋转", onClick = ::rotate)
                                                 Action(Glyph.Pages, "复制") { vm.duplicate(i) }
                                                 Action(Glyph.Delete, "删除") {
                                                     vm.remove(setOf(item.id))
                                                     if (i > 0) select(i - 1)
                                                 }
-                                                Action(
-                                                    Glyph.Plus,
-                                                    if (pdf) "合并" else "添加",
-                                                    ::append,
-                                                )
+                                                Action(Glyph.Back, "后移一页", enabled = i < d.items.lastIndex, reverse = true) {
+                                                    vm.reorder(item.id, i + 1)
+                                                }
                                             }
                                         }
                                         Mode.CROP -> CropInspector(item, ::revise, ::rotate)
                                         Mode.ROTATION -> {
-                                            StudioHint("旋转角度  ${item.turn*90}°")
+                                            StudioHint("${item.turn*90}°")
                                             Row(
                                                 Modifier.fillMaxWidth()
                                                     .horizontalScroll(rememberScrollState()),
@@ -340,7 +319,7 @@ fun Studio(
                                                 Action(Glyph.Undo, "向左") {
                                                     revise(item.rotated().rotated().rotated())
                                                 }
-                                                Action(Glyph.Redo, "向右", ::rotate)
+                                                Action(Glyph.Redo, "向右", onClick = ::rotate)
                                                 if (photos)
                                                     Action(Glyph.Flip, "镜像") {
                                                         revise(
@@ -374,10 +353,11 @@ fun Studio(
                                             ) {
                                                 inks.forEachIndexed { j, col ->
                                                     Box(
-                                                        Modifier.size(46.dp)
+                                                        Modifier.size(48.dp)
                                                             .clip(CircleShape)
                                                             .clickable { inkColor = j }
                                                             .semantics {
+                                                                selected = j == inkColor
                                                                 contentDescription =
                                                                     listOf(
                                                                         "红色",
@@ -411,7 +391,7 @@ fun Studio(
                                             KChoiceStrip(listOf("细笔", "标准", "粗笔"), inkSize) {
                                                 inkSize = it
                                             }
-                                            if (o.target == "TXT") StudioHint("纯文本不包含手绘标注")
+
                                         }
                                         Mode.SELECT -> {
                                             TextButton(
@@ -419,7 +399,7 @@ fun Studio(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 Text(
-                                                    "点缩略图选页    ·    已选 ${valid?.size?:0} / ${d.items.size} 页   ›",
+                                                    "已选 ${valid?.size?:0} / ${d.items.size} 页",
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -463,11 +443,6 @@ fun Studio(
                                                 val formats = remember {
                                                     Format.entries.filter { it.available() }
                                                 }
-                                                StudioHint(
-                                                    if (o.format == Format.ICO) "图标最大边 256 px"
-                                                    else if (!o.format.alpha) "透明区域会使用所选底色"
-                                                    else "选择输出格式 · 可左右滑动"
-                                                )
                                                 KChoiceStrip(
                                                     formats.map { it.name },
                                                     formats.indexOf(o.format),
@@ -537,7 +512,7 @@ fun Studio(
                                                 }
                                         }
                                         Mode.SIZE -> {
-                                            StudioHint("最长边 · 只缩小不放大")
+                                            StudioHint("最长边")
                                             val edges =
                                                 listOf("", "640", "1080", "1920", "2560", "3840")
                                             KChoiceStrip(
@@ -610,7 +585,7 @@ fun Studio(
                                                         ) {
                                                             Text("纸张与背景  ›")
                                                         }
-                                                        Note(o.summary(d.tool))
+
                                                     }
                                                 }
                                                 else ->
@@ -643,11 +618,13 @@ fun Studio(
         }
         SnackbarHost(snack, modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp))
     }
-    if (confirmStill)
-        Confirm("仅使用动图首帧", "当前模式只处理静态画面。若要保留动画，请从音视频转换导入。", "继续导出", { confirmStill = false }) {
-            confirmStill = false
-            vm.runConversion()
-        }
+    if (consequences.isNotEmpty()) AlertDialog(
+        onDismissRequest = { consequences=emptyList() },
+        title = { Text("确认导出") },
+        text = { Text(consequences.joinToString("\n\n"),Modifier.verticalScroll(rememberScrollState()),style=type.bodyLarge) },
+        dismissButton = { TextButton(onClick={consequences=emptyList()}){Text("返回修改")} },
+        confirmButton = { TextButton(onClick={consequences=emptyList();vm.runConversion()}){Text("继续导出")} },
+    )
     if (more)
         OutputSettings(
             d,
@@ -673,24 +650,21 @@ fun StudioHint(text: String) {
     Text(
         text,
         color = secondaryInk,
-        style = type.bodySmall,
+        style = type.bodyLarge,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }
 
 @Composable
-fun Action(icon: Glyph, name: String, onClick: () -> Unit) {
-    Column(
-        Modifier.clip(tokens.control)
-            .clickable(onClick = onClick)
-            .widthIn(min = 72.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        KIcon(icon, tint = Color(0xffdfebff), modifier = Modifier.size(22.dp))
-        Text(name, fontSize = 13.sp, color = Color(0xffd8e4f9))
+fun Action(icon: Glyph, name: String, enabled: Boolean = true, reverse: Boolean = false, onClick: () -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val mirror = icon == Glyph.Back && (reverse != rtl)
+    Box(Modifier.widthIn(min=64.dp).heightIn(min=58.dp).padding(horizontal=5.dp)
+        .then(if (enabled) Modifier.kPress(onClick) else Modifier.alpha(.38f).semantics { disabled() })
+        .background(Color(0xff283449), RoundedCornerShape(18.dp)),
+        contentAlignment=Alignment.Center) {
+        KIcon(icon, name, tint=Color(0xffe1ebff), modifier=Modifier.size(26.dp).rotate(if (mirror) 180f else 0f))
     }
 }
 
