@@ -230,9 +230,16 @@ object DocumentEngine {
 
     fun table(input: String, ext: String, output: String): String {
         val array =
-            if (ext == "json") JSONArray(input)
-            else {
+            if (ext == "json") {
+                // Android's parser may quote the entire source in its exception.
+                try {
+                    JSONArray(input)
+                } catch (_: org.json.JSONException) {
+                    throw IllegalArgumentException(JSON_TABLE_HINT)
+                }
+            } else {
                 val data = rows(input, if (ext == "tsv") '\t' else ',')
+                require(data.isNotEmpty()) { "表格为空，请选择包含列名的文件" }
                 val head = data.first()
                 require(head.distinct().size == head.size && head.none { it.isBlank() }) {
                     "首行需要不重复的列名"

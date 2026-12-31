@@ -160,6 +160,16 @@ class ExtendedTest {
     }
 
     @Test
+    fun jsonErrorsDoNotEchoSourceText() {
+        for (input in listOf("""{"value":"private-data"}""", """[{"private-data":""")) {
+            val failure = runCatching { DocumentEngine.table(input, "json", "CSV") }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertEquals(JSON_TABLE_HINT, failure!!.readable())
+            assertFalse(failure.readable().contains("private-data"))
+        }
+    }
+
+    @Test
     fun documentAndEncoding() {
         val book = File(e.inputs, "note.docx")
         java.util.zip.ZipOutputStream(book.outputStream()).use { zip ->

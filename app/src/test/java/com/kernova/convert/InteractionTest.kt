@@ -60,4 +60,13 @@ class InteractionTest {
         assertTrue(notices("MP4", true).single().contains("音轨"))
         assertTrue(notices("MP3").single().contains("画面"))
     }
+
+    @Test fun restoredJsonErrorsDoNotDisplayDocumentContents() {
+        val draft = Draft(Tool.DOCUMENT, listOf(src.copy(container = "json")))
+        val old = ResultSet(errors = listOf(Issue(0, "Value {private} cannot be converted to JSONArray")))
+        val cleaned = old.cleanRestoredIssues(draft)
+        assertEquals(JSON_TABLE_HINT, cleaned.errors.single().message)
+        assertEquals(cleaned, cleaned.cleanRestoredIssues(draft))
+        assertEquals(old, old.cleanRestoredIssues(draft.copy(tool = Tool.IMAGE)))
+    }
 }
