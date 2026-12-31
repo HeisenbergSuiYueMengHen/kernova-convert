@@ -184,7 +184,24 @@ data class Output(
     val storageKey: String = name,
 )
 
+internal const val JSON_TABLE_HINT = "无法读取表格，请选择由对象组成的 JSON 数组"
+
 @Serializable data class Issue(val index: Int, val message: String)
+
+internal fun ResultSet.cleanRestoredIssues(draft: Draft?): ResultSet {
+    if (errors.isEmpty()) return this
+    return copy(errors = errors.map { issue ->
+        val source = draft?.items?.getOrNull(issue.index)
+        when {
+            draft?.tool == Tool.DOCUMENT && source?.container == "json" &&
+                (issue.message.startsWith("Value ") || " of character " in issue.message ||
+                 " at character " in issue.message || "End of input" in issue.message) ->
+                issue.copy(message = JSON_TABLE_HINT)
+            issue.message.length > 240 -> issue.copy(message = "文件无法处理，请检查格式后重试")
+            else -> issue
+        }
+    })
+}
 
 @Serializable
 data class ResultSet(

@@ -16,13 +16,14 @@ import kotlin.math.*
 
 fun Throwable.readable(): String =
     when (this) {
+        is org.json.JSONException -> "文件信息无法解析，请检查格式后重试"
         is SecurityException -> "访问权限已失效，请重新选择文件"
         is FileNotFoundException -> "找不到文件，请重新选择"
         is OutOfMemoryError -> "可用内存不足，请降低分辨率或拆批"
         is ImageDecoder.DecodeException -> "图片不完整或无法解码"
         is IOException ->
             if (message?.contains("ENOSPC") == true) "存储空间不足，请清理后重试" else "读写失败，请检查文件和剩余空间"
-        else -> message ?: "文件无法处理，请重新选择"
+        else -> message?.takeIf { it.length <= 240 } ?: "文件无法处理，请检查格式后重试"
     }
 
 internal fun openPdf(file: File): PdfRenderer {

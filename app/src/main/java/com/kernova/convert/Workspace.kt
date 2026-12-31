@@ -54,7 +54,7 @@ class Workspace(app: Application) : AndroidViewModel(app) {
     var draft by mutableStateOf(saved?.draft)
         private set
 
-    var result by mutableStateOf(saved?.result)
+    var result by mutableStateOf(saved?.result?.cleanRestoredIssues(draft))
         private set
 
     var history by
