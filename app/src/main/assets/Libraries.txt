@@ -1,0 +1,66 @@
+Kernova Convert · Android
+
+The following libraries are distributed under the Apache License 2.0.
+Copyright belongs to the respective authors and contributors.
+
+AndroidX, Jetpack Compose, Material 3
+The Android Open Source Project
+https://android.googlesource.com/platform/frameworks/support/
+
+Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization
+JetBrains s.r.o. and Kotlin contributors
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+https://github.com/Kotlin/kotlinx.serialization
+
+Coil 3.3.0
+Copyright 2025 Coil Contributors
+https://github.com/coil-kt/coil
+
+Okio
+Square, Inc.
+https://github.com/square/okio
+
+Reorderable 3.1.0
+Calvin Liang and contributors
+https://github.com/Calvin-LL/Reorderable
+
+AndroidSVG 1.4, Paul LeBeau
+https://github.com/BigBadaboom/androidsvg
+
+PdfBox-Android 2.0.27.0, Tom Roush
+https://github.com/TomRoush/PdfBox-Android
+Based on Apache PDFBox, Copyright The Apache Software Foundation.
+https://pdfbox.apache.org/
+
+Additional components with their own terms
+
+The separate local command-line media executables in this distribution are
+FFmpeg 8.1.4 (GPL v2 or later configuration), x264 stable, x265 4.1,
+LAME 3.100, Opus 1.5.2, libvpx 1.16.0 and libwebp 1.6.0.
+The corresponding source archives, build scripts and configuration are
+provided in the matching GitHub Release source archive under
+native/. See the included license texts. Distributed without warranty.
+https://ffmpeg.org/   https://www.videolan.org/developers/x264.html
+https://www.videolan.org/developers/x265.html  https://lame.sourceforge.io/
+https://opus-codec.org/  https://www.webmproject.org/
+https://developers.google.com/speed/webp/
+
+Bouncy Castle 1.72
+Copyright (c) 2000-2022 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org) 
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software 
+and associated documentation files (the "Software"), to deal in the Software without restriction, 
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, 
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

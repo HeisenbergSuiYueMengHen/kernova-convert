@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Kernova Convert</string>
+    <style name="Theme.Kernova" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#1553BB</item>
+        <item name="android:windowBackground">#F7F9FC</item>
+    </style>
+    <color name="brand">#1553BB</color>
+</resources>

@@ -1,0 +1,6 @@
+[submodule "dependencies/kui"]
+	path = dependencies/kui
+	url = https://github.com/HeisenbergSuiYueMengHen/kernova-kui.git
+[submodule "dependencies/updates"]
+	path = dependencies/updates
+	url = https://github.com/HeisenbergSuiYueMengHen/kernova-updates.git
