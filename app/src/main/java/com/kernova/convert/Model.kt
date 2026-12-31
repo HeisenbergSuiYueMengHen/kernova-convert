@@ -190,9 +190,29 @@ data class Output(
 data class ResultSet(
     val outputs: List<Output> = emptyList(),
     val errors: List<Issue> = emptyList(),
+    val excluded: Set<Int> = emptySet(),
 )
 
-@Serializable data class Receipt(val time: Long, val label: String, val outputs: List<Output>)
+@Serializable
+data class Receipt(
+    val time: Long, val label: String, val outputs: List<Output>,
+    val id: String = UUID.randomUUID().toString(),
+    val grant: String = "",
+)
+
+internal fun ResultSet.without(key: String): ResultSet {
+    val item = outputs.singleOrNull { it.storageKey == key } ?: return this
+    return copy(outputs = outputs - item, excluded = excluded + item.index)
+}
+
+internal fun List<Receipt>.without(group: String, key: String?): List<Receipt> = mapNotNull { r ->
+    when {
+        r.id != group -> r
+        key == null -> null
+        else -> r.copy(outputs = r.outputs.filterNot { it.storageKey == key })
+            .takeIf { it.outputs.isNotEmpty() }
+    }
+}
 
 data class Progress(val text: String, val done: Int, val total: Int, val stopping: Boolean = false)
 

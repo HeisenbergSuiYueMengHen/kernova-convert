@@ -17,6 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,6 +52,7 @@ class MainActivity : ComponentActivity() {
                             android.graphics.Color.TRANSPARENT,
                         )
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
             KTheme(dark, vm.dynamic) { Convert(vm) }
         }
@@ -103,7 +108,7 @@ fun Bar(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (back != null) KButtonIcon(Glyph.Back, "返回", action = back)
-        Text(title, style = type.titleLarge, modifier = Modifier.weight(1f))
+        Text(title, style = type.headlineMedium, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -201,8 +206,14 @@ private fun Convert(vm: Workspace = viewModel()) {
                     .putExtra(Intent.EXTRA_TITLE, o.name)
             )
     }
+    val scope=rememberCoroutineScope()
     fun send(list: List<Output>, history: Boolean, open: Boolean) {
-        runCatching {
+        scope.launch {
+            runCatching {
+                if (history && open) withContext(Dispatchers.IO) {
+                    context.contentResolver.openAssetFileDescriptor(list.single().saved.toUri(), "r")?.close()
+                        ?: throw java.io.FileNotFoundException()
+                }
                 require(list.size <= 200) { "超过 200 项，请保存到目录后分批分享" }
                 context.launchShare(
                     list.map { (if (history) it.saved.toUri() else vm.temporary(it)) to it.mime },
@@ -210,13 +221,16 @@ private fun Convert(vm: Workspace = viewModel()) {
                 )
             }
             .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
                 vm.error =
                     when (it) {
+                        is java.io.FileNotFoundException, is SecurityException -> "文件已移动或访问已失效，可移除这条记录"
                         is IllegalArgumentException -> it.message
                         is ActivityNotFoundException -> "没有可打开此格式的应用，请使用分享"
                         else -> "无法访问文件，请检查文件是否已移动或权限是否失效"
                     }
             }
+        }
     }
 
     LaunchedEffect(vm.message) {
@@ -247,7 +261,13 @@ private fun Convert(vm: Workspace = viewModel()) {
         }
     }
     BackHandler(settings || editor || vm.tab != 0) { back() }
-    if (editor) Studio(vm, d, ::choose, ::back, snackbar)
+    val pages=rememberSaveableStateHolder()
+    val enter = remember(editor) { Animatable(if (editor) 0f else 1f) }
+    LaunchedEffect(editor) { enter.animateTo(1f, tween(220)) }
+    if (editor) Box(Modifier.fillMaxSize().graphicsLayer {
+        translationY=(1f-enter.value)*32.dp.toPx()
+        alpha=.5f + .5f*enter.value
+    }) { Studio(vm, d, ::choose, ::back, snackbar) }
     else
         KAppScaffold(
             nav,
@@ -259,26 +279,40 @@ private fun Convert(vm: Workspace = viewModel()) {
                     vm.tab == 0 -> HomeHeader { settings = true }
                     vm.tab == 1 ->
                         Bar("任务") {
-                            if (d != null && !busy)
-                                TextButton(onClick = { clear = true }) { Text("清除任务") }
+                            if (d != null && !busy) {
+                                KButtonIcon(Glyph.Plus,"新建任务") { start(Request.AUTO) }
+                                var actions by remember { mutableStateOf(false) }
+                                Box {
+                                    KButtonIcon(Glyph.More,"任务操作") { actions=true }
+                                    DropdownMenu(actions,{actions=false}) {
+                                        DropdownMenuItem(text={ Text("清除当前任务",color=colors.error) },
+                                            onClick={ actions=false; clear=true })
+                                    }
+                                }
+                            }
                         }
-                    else -> Bar("历史记录")
+                    else -> Bar("历史") { HistoryMenu(vm) }
                 }
             },
             bottom = { Spacer(Modifier.navigationBarsPadding()) },
-            snackbar = { SnackbarHost(snackbar) },
+            snackbar = { RemovalHost(vm,snackbar) },
         ) {
+            val direction = if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
             AnimatedContent(
                 targetState = if (settings) 3 else vm.tab,
                 transitionSpec = {
-                    (fadeIn(tween(180)) +
-                        slideInHorizontally(spring(.9f, 450f)) {
-                            if (targetState > initialState) it / 10 else -it / 10
-                        }) togetherWith fadeOut(tween(110))
+                    if (targetState==3 || initialState==3) {
+                        val sign = if (targetState == 3) direction else -direction
+                        (slideInHorizontally(tween(230)){sign*it/3}+fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(170)){-sign*it/5}+fadeOut(tween(145)))
+                    } else (fadeIn(tween(160)) + slideInHorizontally(tween(200)) {
+                        direction * (if (targetState > initialState) it / 16 else -it / 16)
+                    }) togetherWith fadeOut(tween(90))
                 },
                 label = "工具切换",
             ) { page ->
-                when (page) {
+                pages.SaveableStateProvider(page) { when (page) {
                     3 -> Settings(vm)
                     0 -> Home(::start, d != null) { vm.tab = 1 }
                     1 ->
@@ -288,8 +322,10 @@ private fun Convert(vm: Workspace = viewModel()) {
                             { send(it, false, false) },
                             { send(listOf(it), false, true) },
                             { backToEdit = true },
+                            { start(Request.AUTO) },
                         )
-                    else -> History(vm, { send(listOf(it), true, true) }, { send(it, true, false) })
+                    else -> History(vm, { send(listOf(it), true, true) }, { send(it, true, false) }) { start(Request.AUTO) }
+                }
                 }
             }
         }
@@ -303,13 +339,13 @@ private fun Convert(vm: Workspace = viewModel()) {
                 style = type.titleLarge,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-            KToolEntry(Glyph.Image, "相册", "选择照片或截图") {
+            KToolEntry(Glyph.Image, "相册") {
                 sourceDialog = false
                 val req = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
                 if (vm.request == Request.REPLACE) singlePhoto.launch(req)
                 else pickPhotos.launch(req)
             }
-            KToolEntry(Glyph.Folder, "文件", "浏览本地文件和其他存储位置") {
+            KToolEntry(Glyph.Folder, "文件") {
                 sourceDialog = false
                 if (vm.request == Request.REPLACE) single.launch(arrayOf("*/*"))
                 else files.launch(arrayOf("*/*"))

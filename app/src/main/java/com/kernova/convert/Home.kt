@@ -65,7 +65,7 @@ fun Home(choose: (Request) -> Unit, hasDraft: Boolean, toTask: () -> Unit) {
                 .padding(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (wide) {
+            if (wide && !narrow) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -85,21 +85,12 @@ fun Home(choose: (Request) -> Unit, hasDraft: Boolean, toTask: () -> Unit) {
                 Hero(narrow) { choose(Request.PDF) }
                 PairTools(
                     choose,
-                    narrow && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f,
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f,
                 )
                 Shortcuts(choose)
             }
             if (hasDraft)
-                KPanel { KToolEntry(Glyph.Tasks, "查看当前任务", "继续编辑或保存转换结果", action = toTask) }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                KIcon(Glyph.Shield, modifier = Modifier.size(15.dp), tint = colors.onSurfaceVariant)
-                Spacer(Modifier.width(5.dp))
-                Text("文件仅在本机处理", style = type.bodySmall, color = colors.onSurfaceVariant)
-            }
+                KPanel { KToolEntry(Glyph.Tasks, "查看当前任务", action = toTask) }
         }
     }
 }
@@ -121,170 +112,93 @@ private fun Shortcuts(choose: (Request) -> Unit) {
             Triple("解压文件", Glyph.Folder, Request.UNPACK),
             Triple("字幕转换", Glyph.Swap, Request.DOCUMENT),
         )
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text("快捷工具", style = type.titleMedium, modifier = Modifier.weight(1f))
-        Text(
-            "全部文件  ›",
-            color = colors.primary,
-            style = type.bodyMedium,
-            modifier = Modifier.clickable { choose(Request.AUTO) }.padding(vertical = 8.dp),
-        )
+    FlowRow(Modifier.fillMaxWidth().heightIn(min=48.dp),horizontalArrangement=Arrangement.SpaceBetween,
+        itemVerticalAlignment=Alignment.CenterVertically) {
+        Text("快捷工具",style=type.titleLarge)
+        TextButton(onClick={ choose(Request.AUTO) }) { Text("全部文件",style=type.titleSmall) }
     }
-    KPanel {
-        val cols = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 2 else 4
-        items.chunked(cols).forEachIndexed { n, row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEachIndexed { idx, (name, icon, req) ->
-                    Column(
-                        Modifier.weight(1f).clickable { choose(req) }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        KIcon(
-                            icon,
-                            modifier = Modifier.size(23.dp),
-                            tint =
-                                when ((n * cols + idx) / 3) {
-                                    0 -> accent(1)
-                                    1 -> accent(0)
-                                    2 -> accent(2)
-                                    else -> colors.primary
-                                },
-                        )
-                        Text(
-                            name,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val cols = when {
+            maxWidth >= 468.dp * scale -> 3
+            maxWidth >= 300.dp * scale -> 2
+            else -> 1
+        }
+        KPanel {
+            items.chunked(cols).forEachIndexed { n,row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    row.forEach { (name,icon,req) ->
+                        Row(Modifier.weight(1f).heightIn(min=62.dp).fillMaxHeight()
+                            .kPress { choose(req) }.padding(horizontal=14.dp,vertical=10.dp),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            KIcon(icon,tint=colors.primary)
+                            Text(name,style=type.bodyLarge,fontWeight=FontWeight.Medium)
+                        }
                     }
                 }
+                if ((n+1)*cols<items.size) HorizontalDivider(Modifier.padding(horizontal=16.dp),
+                    color=colors.outlineVariant.copy(.55f))
             }
-            if (n < items.size / cols - 1)
-                HorizontalDivider(
-                    Modifier.padding(horizontal = 14.dp),
-                    color = colors.outlineVariant,
-                )
         }
     }
 }
 
 @Composable
-private fun accent(i: Int): Color =
+internal fun accent(i: Int): Color =
     if (tokens.dark) listOf(0xffc3afff, 0xffffa08d, 0xff75dbc3, 0xffffc385)[i].let(::Color)
-    else listOf(0xff7250d9, 0xffd94b43, 0xff00866f, 0xffbc6609)[i].let(::Color)
+    else listOf(0xff6843ca, 0xffbf3834, 0xff007563, 0xffac5507)[i].let(::Color)
 
 @Composable
 private fun PairTools(choose: (Request) -> Unit, stack: Boolean) {
     val titles = listOf("PDF 编辑", "图片转换", "视频转换", "音频转换")
-    val hints = listOf("整理 · 裁剪 · 标注", "PNG · JPG · HEIC", "MP4 · MOV · MKV", "MP3 · FLAC · WAV")
     val icons = listOf(Glyph.Pen, Glyph.Image, Glyph.Video, Glyph.Audio)
     val req = listOf(Request.EDIT, Request.IMAGE, Request.VIDEO, Request.AUDIO)
     val tints = listOf(accent(1), accent(0), colors.primary, accent(2))
-    if (stack)
-        KPanel {
-            titles.indices.forEach { i ->
-                KToolEntry(icons[i], titles[i], hints[i], tints[i]) { choose(req[i]) }
-            }
-        }
-    else
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (pair in titles.indices.chunked(2)) Row(
-                Modifier.height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                pair.forEach { i ->
-                    SmallTool(titles[i], hints[i], icons[i], tints[i]) { choose(req[i]) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val cols = if (stack || maxWidth<318.dp * scale) 1 else 2
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            titles.indices.chunked(cols).forEach { chunk ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    chunk.forEach { i ->
+                        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min=84.dp)
+                            .kPress { choose(req[i]) }.background(colors.surface,tokens.panel)
+                            .padding(horizontal=12.dp,vertical=14.dp),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            KBadge(icons[i],tints[i],40)
+                            Text(titles[i],style=type.titleMedium)
+                        }
+                    }
                 }
             }
-        }
-}
-
-@Composable
-private fun RowScope.SmallTool(
-    title: String,
-    hint: String,
-    icon: Glyph,
-    tint: Color,
-    onTap: () -> Unit,
-) {
-    Surface(
-        onClick = onTap,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
-        color = colors.surface,
-        shape = tokens.panel,
-    ) {
-        Column(Modifier.padding(horizontal = 15.dp, vertical = 11.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                KBadge(icon, tint, 38)
-                KIcon(Glyph.UpRight, modifier = Modifier.size(18.dp), tint = colors.outline)
-            }
-            Spacer(Modifier.height(9.dp))
-            Text(title, style = type.titleMedium)
-            Spacer(Modifier.height(3.dp))
-            Text(hint, style = type.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun Hero(narrow: Boolean, action: () -> Unit) {
-    val dark = tokens.dark
-    val brush =
-        if (dark) listOf(Color(0xff182f53), Color(0xff204073))
-        else listOf(Color(0xffe7f2ff), Color(0xffcbdeff))
-    val fg = if (dark) Color.White else Color(0xff112d59)
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(brush))
-            .clickable(onClick = action)
-    ) {
-        val art = if (narrow) .35f else .46f
-        Box(Modifier.matchParentSize()) {
-            Box(
-                Modifier.align(Alignment.CenterEnd)
-                    .fillMaxWidth(art)
-                    .widthIn(max = 230.dp)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center,
-            ) {
-                PdfArt()
-            }
-        }
-        Column(
-            Modifier.fillMaxWidth(1f - art + .07f)
-                .padding(start = if (narrow) 16.dp else 22.dp, top = 18.dp, bottom = 18.dp)
-        ) {
-            Text(
-                "图片转 PDF",
-                fontSize = if (narrow) 22.sp else 25.sp,
-                lineHeight = 33.sp,
-                fontWeight = FontWeight.Bold,
-                color = fg,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "多张图片合成一份文档",
-                style = type.bodyMedium,
-                color = if (dark) Color(0xffc2d8f9) else Color(0xff3b577d),
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.heightIn(min = 48.dp)
-                    .background(Color(0xff1553bb), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 17.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("选择图片", style = type.labelLarge, color = Color.White)
-                Spacer(Modifier.width(9.dp))
-                KIcon(Glyph.Arrow, modifier = Modifier.size(18.dp), tint = Color.White)
+    val fill = if(tokens.dark) Color(0xff1c365f) else Color(0xffdceaff)
+    val ink = if(tokens.dark) Color.White else Color(0xff112d59)
+    BoxWithConstraints(Modifier.fillMaxWidth().kPress(action)
+        .background(fill,RoundedCornerShape(26.dp)).padding(horizontal=20.dp,vertical=16.dp)) {
+        val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val artWidth=(maxWidth-154.dp*scale).coerceIn(0.dp,minOf(162.dp,maxWidth*.47f))
+        if(artWidth>=78.dp) Box(Modifier.width(artWidth).align(Alignment.CenterEnd)) { PdfArt() }
+        Column(Modifier.align(Alignment.CenterStart).heightIn(min=110.dp),
+            verticalArrangement=Arrangement.spacedBy(16.dp,Alignment.CenterVertically)) {
+            Text("图片转 PDF",style=if(narrow) type.headlineSmall else type.headlineMedium,color=ink)
+            Row(Modifier.heightIn(min=48.dp).background(Color(0xff1553bb),CircleShape)
+                .padding(horizontal=18.dp,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("选择图片",style=type.titleSmall,color=Color.White)
+                KIcon(Glyph.Plus,modifier=Modifier.size(20.dp),tint=Color.White)
             }
         }
     }
 }
 
-// Original illustration in a square reference grid. All lettering is drawn as paths.
 @Composable
 private fun PdfArt() {
     Canvas(Modifier.aspectRatio(1f).padding(end = 4.dp)) {

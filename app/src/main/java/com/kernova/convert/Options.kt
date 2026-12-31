@@ -26,7 +26,7 @@ fun Choices(title: String, labels: List<String>, selected: Int, change: (Int) ->
 fun Note(text: String, warn: Boolean = false) {
     Text(
         text,
-        style = type.bodySmall,
+        style = type.bodyLarge,
         color = if (warn) tokens.warning else colors.onSurfaceVariant,
     )
 }
@@ -109,14 +109,7 @@ fun KOptionsPanel(d: Draft, dismiss: () -> Unit, apply: (Options) -> Unit) {
                                 else o.background,
                         )
                 }
-                Note(
-                    when (o.fidelity) {
-                        Fidelity.CLEAR -> "保留原始像素，无损压缩，适合截图和细小文字。"
-                        Fidelity.BALANCED -> "最长边按纸张约 150 dpi 缩小，不放大原图。"
-                        Fidelity.SMALL -> "约 96 dpi，使用有损 JPEG，细小文字可能模糊。"
-                    },
-                    o.fidelity == Fidelity.SMALL,
-                )
+                if(o.fidelity==Fidelity.SMALL) Note("有损压缩可能使细字模糊",true)
             } else {
                 val formats = Format.entries.filter { it.available() }
                 Choices("输出格式", formats.map { it.name }, formats.indexOf(o.format)) {
@@ -166,7 +159,7 @@ fun KOptionsPanel(d: Draft, dismiss: () -> Unit, apply: (Options) -> Unit) {
                         placeholder = { Text("留空保持原尺寸") },
                         isError = invalid,
                         supportingText = {
-                            Note(if (invalid) "请输入 1 至 30000" else "保留宽高比例，只缩小不放大。", invalid)
+                            if(invalid) Note("请输入 1 至 30000",true)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -198,7 +191,7 @@ fun KOptionsPanel(d: Draft, dismiss: () -> Unit, apply: (Options) -> Unit) {
                 label = { Text(if (pdf) "文档名称" else "文件名前缀") },
                 placeholder = { Text(if (pdf) "图片合并" else "留空沿用原文件名") },
             )
-            Note("输出会重新编码，不复制源文件定位等元数据。")
+
         }
         Button(
             onClick = { apply(o) },
