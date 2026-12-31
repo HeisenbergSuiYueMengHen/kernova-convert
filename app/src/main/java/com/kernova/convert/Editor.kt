@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -678,6 +679,27 @@ fun StudioSlider(
     commit: (Float) -> Unit,
 ) {
     var now by remember(value) { mutableFloatStateOf(value) }
+    val preview by rememberUpdatedState(live)
+    // Material can call onValueChangeFinished after an interrupted touch.
+    // Observe the initial pass, leaving the slider in charge of gestures and accessibility.
+    val watchRelease = Modifier.pointerInput(label, value) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var released = false
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val held = event.changes.any { it.pressed }
+                    if (!held) released = event.changes.any { it.changedToUp() }
+                } while (held)
+            } finally {
+                if (!released) {
+                    now = value
+                    preview?.invoke(null)
+                }
+            }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -690,11 +712,11 @@ fun StudioSlider(
                 now = it
                 live?.invoke(it)
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(watchRelease).semantics { contentDescription = label },
             valueRange = limits,
             onValueChangeFinished = {
                 live?.invoke(null)
-                commit(now)
+                if (now != value) commit(now)
             },
         )
         Text("${now.roundToInt()}$unit", color = studioBlue, style = type.bodyMedium)
